@@ -464,3 +464,88 @@ nav a:hover {
 .map-error {
     color: #c0392b;
 }
+
+.leads form + form {
+    margin-top: 32px;
+}
+
+.leads button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.leads .content {
+    min-width: 0;
+}
+
+.leads td {
+    vertical-align: top;
+    overflow-wrap: anywhere;
+}
+
+.leads-note {
+    color: var(--color-text-light);
+    font-size: 13px;
+}
+
+.leads-actions,
+.leads-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}
+
+.leads-toolbar {
+    margin-bottom: 16px;
+}
+
+.leads-toolbar label {
+    margin: 0;
+}
+
+.leads-toolbar input[type="text"] {
+    width: 240px;
+}
+
+.leads-toolbar .download-button {
+    margin-left: auto;
+}
+
+.leads-progress {
+    margin-bottom: 24px;
+    padding: 16px;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: 4px;
+}
+
+.leads-table {
+    overflow-x: auto;
+}
+
+.leads-table table {
+    min-width: 720px;
+}
+
+.leads-service {
+    display: inline-block;
+    margin: 0 4px 4px 0;
+    padding: 2px 10px;
+    border-radius: 12px;
+    background-color: #e8f5e9;
+    color: #1b5e20;
+    font-size: 13px;
+}
+
+@media (max-width: 800px) {
+    main.leads {
+        flex-direction: column;
+        overflow: visible;
+    }
+
+    .leads .sidebar {
+        width: auto;
+        border-right: none;
+    }
+}

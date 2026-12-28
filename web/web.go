@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 	"uuid"
+
+	"github.com/gosom/google-maps-scraper/internal/leads"
 )
 
 //go:embed static
@@ -32,9 +34,11 @@ type Server struct {
 	tmpl map[string]*template.Template
 	srv  *http.Server
 	svc  *Service
+	// leads is nil when the Find Leads page is off.
+	leads *leads.Manager
 }
 
-func New(svc *Service, addr string) (*Server, error) {
+func New(svc *Service, addr string, opts ...Option) (*Server, error) {
 	ans := Server{
 		svc:  svc,
 		tmpl: make(map[string]*template.Template),
@@ -46,6 +50,10 @@ func New(svc *Service, addr string) (*Server, error) {
 			IdleTimeout:       120 * time.Second,
 			MaxHeaderBytes:    1 << 20,
 		},
+	}
+
+	for _, opt := range opts {
+		opt(&ans)
 	}
 
 	staticFS, err := fs.Sub(static, "static")
@@ -75,6 +83,10 @@ func New(svc *Service, addr string) (*Server, error) {
 		ans.viewJob(w, r)
 	})
 	mux.HandleFunc("/", ans.index)
+
+	if ans.leads != nil {
+		ans.registerLeads(mux)
+	}
 
 	// api routes
 	mux.HandleFunc("/api/docs", ans.redocHandler)
@@ -138,6 +150,7 @@ func New(svc *Service, addr string) (*Server, error) {
 		"static/templates/job_row.html",
 		"static/templates/job_view.html",
 		"static/templates/redoc.html",
+		"static/templates/leads.html",
 	}
 
 	for _, key := range tmplsKeys {
@@ -192,6 +205,7 @@ type formData struct {
 	Depth    int
 	Email    bool
 	Proxies  []string
+	Leads    bool
 }
 
 type ctxKey string
@@ -254,6 +268,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 		Lon:      "0",
 		Depth:    10,
 		Email:    false,
+		Leads:    s.leads != nil,
 	}
 
 	_ = tmpl.Execute(w, data)

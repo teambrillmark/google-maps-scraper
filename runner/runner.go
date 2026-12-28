@@ -91,6 +91,7 @@ type Config struct {
 	BrowserPoolSize          int
 	MaxPagesPerBrowser       int
 	Resume                   bool
+	LeadsFolder              string
 
 	// Grid scraping — divide a bounding box into cells to bypass the ~120
 	// results-per-search limit imposed by Google Maps.
@@ -134,6 +135,7 @@ func ParseConfig() *Config {
 	flag.IntVar(&cfg.Zoom, "zoom", 15, "set zoom level (0-21) for search")
 	flag.BoolVar(&cfg.WebRunner, "web", false, "run web server instead of crawling")
 	flag.StringVar(&cfg.DataFolder, "data-folder", "webdata", "data folder for web runner")
+	flag.StringVar(&cfg.LeadsFolder, "leads-folder", "", "folder with services.txt and results.csv for the web Find Leads page [default: leads inside the data folder]")
 	flag.StringVar(&proxies, "proxies", "", "comma separated list of proxies to use in the format protocol://user:pass@host:port example: socks5://localhost:9050 or http://user:pass@localhost:9050")
 	flag.StringVar(&proxiesFile, "proxies-file", "", "path to a file containing one proxy URL per line")
 	flag.BoolVar(&cfg.AwsLamdbaRunner, "aws-lambda", false, "run as AWS Lambda function")

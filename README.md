@@ -112,6 +112,16 @@ docker run --rm \
 
 Open **http://localhost:8080**, create a job, and download its results. Your jobs are saved in `gmapsdata`.
 
+#### Find Leads
+
+The **Find Leads** page searches for businesses, matches them with the services you offer, and adds them to one `results.csv`. It needs [Claude Code](https://claude.com/claude-code) installed and signed in on the same computer, so run the binary directly instead of using Docker:
+
+```bash
+./google-maps-scraper -web -addr 127.0.0.1:8080
+```
+
+Open **http://localhost:8080/leads**, enter your services, and choose **Find leads**. It searches the USA only. Runs count towards your Claude usage.
+
 ## Use with an MCP Client
 
 The server runs locally over stdio. City names resolve locally and the default search covers a grid around the city center. Results stay on your machine as CSV and JSONL. The agent can show three rows, share the whole file, or reconnect to a running job.
@@ -640,6 +650,8 @@ Web Server:
   -web               Run web server mode
   -addr string       Server address (default: ":8080")
   -data-folder       Data folder for web runner (default: "webdata")
+  -leads-folder      Folder with services.txt and results.csv for the Find Leads page
+                     (default: "leads" inside the data folder)
 
 Database:
   -dsn string        PostgreSQL connection string

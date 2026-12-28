@@ -126,15 +126,20 @@ func TestEmailFetchCancellation(t *testing.T) {
 	require.ErrorIs(t, resp.Error, context.DeadlineExceeded)
 }
 
-func TestEmailRedirectRejectsDowngrade(t *testing.T) {
+func TestEmailRedirectNeverDowngrades(t *testing.T) {
 	t.Parallel()
 
 	job := NewEmailJob("place", &Entry{WebSite: "https://example.org"})
 	original, err := http.NewRequestWithContext(t.Context(), http.MethodGet, job.URL, http.NoBody)
 	require.NoError(t, err)
-	target, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.org/contact", http.NoBody)
+	target, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://www.example.org/contact", http.NoBody)
 	require.NoError(t, err)
-	require.ErrorContains(t, job.checkEmailRedirect(target, []*http.Request{original}), "downgrades HTTPS")
+	require.NoError(t, job.checkEmailRedirect(target, []*http.Request{original}))
+	require.Equal(t, "https://www.example.org/contact", target.URL.String())
+
+	other, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://example.net/contact", http.NoBody)
+	require.NoError(t, err)
+	require.ErrorContains(t, job.checkEmailRedirect(other, []*http.Request{original}), "downgrades HTTPS")
 }
 
 func TestEmailProxyConfigurationFailsClosed(t *testing.T) {

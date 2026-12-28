@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Find Leads - Google Maps Scraper</title>
+    <link rel="stylesheet" href="/static/css/main.css">
+</head>
+<body>
+    <div class="app-container">
+        <header>
+            <h1>Find Leads</h1>
+            <nav><a href="/">Back to scraping jobs</a></nav>
+        </header>
+        <main class="leads">
+            <div class="sidebar">
+                <div id="form-error" class="error-message" role="alert"></div>
+                <form id="run-form">
+                    <fieldset>
+                        <legend>1. Our services</legend>
+                        <div class="form-group">
+                            <label for="services">One per line, as: Name - who it suits</label>
+                            <textarea id="services" rows="10" placeholder="Website design - businesses with no website listed"></textarea>
+                            <p id="services-locked" class="leads-note" hidden>Locked so they are not changed by accident. To change them, edit services.txt in the leads folder and reload this page.</p>
+                        </div>
+                    </fieldset>
+                    <fieldset>
+                        <legend>2. Find businesses</legend>
+                        <div class="form-group">
+                            <label for="searches">Job titles, with a US city if you want, one per line (up to 5). Leave blank for random ones.</label>
+                            <textarea id="searches" rows="3" placeholder="Plumber in Dallas, Texas"></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label for="titles">Random job titles (used when blank above)</label>
+                            <input type="number" id="titles" min="1" max="5" value="3" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="limit">Businesses per job title, at most</label>
+                            <input type="number" id="limit" min="1" max="20" value="5" required>
+                        </div>
+                        <div class="leads-actions">
+                            <button type="submit" id="run">Find leads</button>
+                        </div>
+                        <p class="leads-note">Searches the USA only, and spreads random searches over all 50 states. Finds emails, checks each website and matches services too. Uses Claude Code on this computer and counts towards your Claude usage.</p>
+                    </fieldset>
+                </form>
+            </div>
+            <div class="content">
+                <section id="progress" class="leads-progress" hidden>
+                    <strong id="step" role="status"></strong>
+                    <p id="summary"></p>
+                    <ul id="details"></ul>
+                    <div id="run-error" class="error-message" role="alert"></div>
+                </section>
+                <div class="leads-toolbar">
+                    <label for="filter">Search saved leads</label>
+                    <input type="text" id="filter">
+                    <span id="count" role="status"></span>
+                    <a href="/leads/download" class="button download-button">Download CSV</a>
+                </div>
+                <div class="leads-table">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th scope="col">Business</th>
+                                <th scope="col">Contact</th>
+                                <th scope="col">Services we can offer</th>
+                                <th scope="col">Reason</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+            </div>
+        </main>
+    </div>
+<script>
+const $ = id => document.getElementById(id);
+let leads = [], servicesSaved = '', running = false;
+
+async function call(path, body) {
+    const options = body === undefined ? {} : {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    };
+    const response = await fetch(path, options);
+    if (!response.ok) {
+        const text = await response.text();
+        let message = text;
+        try { message = JSON.parse(text).message; } catch (e) { /* plain text error */ }
+        throw new Error(message || 'The request failed');
+    }
+    return response.json();
+}
+
+function el(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+}
+
+function link(text, href) {
+    const node = el('a', text);
+    node.href = href;
+    node.target = '_blank';
+    node.rel = 'noopener noreferrer';
+    return node;
+}
+
+function showRows() {
+    const query = $('filter').value.trim().toLowerCase();
+    const shown = leads.filter(l => Object.values(l).join(' ').toLowerCase().includes(query)).reverse();
+    $('rows').replaceChildren(...shown.map(lead => {
+        const row = el('tr'), business = el('td'), contact = el('td'), services = el('td');
+        business.append(el('strong', lead.name), el('div', lead.job_title, 'leads-note'), el('div', lead.address));
+        if (lead.latitude && lead.longitude) {
+            business.append(link('Open map', 'https://www.google.com/maps/search/?api=1&query=' +
+                encodeURIComponent(lead.name + ' ' + lead.address)));
+        }
+        contact.append(el('div', lead.phone || 'No phone listed', lead.phone ? '' : 'leads-note'));
+        contact.append(el('div', lead.email || 'No email found', lead.email ? '' : 'leads-note'));
+        contact.append(/^https?:\/\//i.test(lead.website) ? link('Website', lead.website)
+            : el('div', 'No website listed', 'leads-note'));
+        if (lead.services) {
+            lead.services.split('; ').forEach(name => services.append(el('span', name, 'leads-service')));
+        } else {
+            services.append(el('span', lead.reason ? 'None' : 'Not matched yet', 'leads-note'));
+        }
+        row.append(business, contact, services, el('td', lead.reason));
+        return row;
+    }));
+    if (!shown.length) {
+        const cell = el('td', leads.length ? 'No saved leads match this search.' : 'No leads saved yet. Enter your services, then choose Find leads.');
+        cell.colSpan = 4;
+        const row = el('tr');
+        row.append(cell);
+        $('rows').append(row);
+    }
+    $('count').textContent = shown.length + ' of ' + leads.length;
+}
+
+function lockServices() {
+    const locked = servicesSaved.trim() !== '';
+    $('services').readOnly = locked || running;
+    $('services-locked').hidden = !locked;
+}
+
+function showStatus(status) {
+    running = status.running;
+    $('run').disabled = false;
+    $('run').type = running ? 'button' : 'submit';
+    $('run').textContent = running ? 'Stop' : 'Find leads';
+    lockServices();
+    $('progress').hidden = !status.step;
+    $('step').textContent = status.step + (running ? '... this can take a few minutes' : '');
+    $('summary').textContent = status.added + ' added, ' + status.duplicates + ' already saved, ' + status.matched + ' matched'
+        + (status.emails ? ', ' + status.emails + ' emails added' : '');
+    $('details').replaceChildren(...(status.searches || []).map(text => el('li', text)),
+        ...(status.warnings || []).map(text => el('li', 'Note: ' + text)));
+    $('run-error').textContent = status.error;
+}
+
+async function load(first) {
+    const data = await call('/leads/data');
+    leads = data.leads;
+    if (first) {
+        $('services').value = servicesSaved = data.services;
+    }
+    if (data.error) $('form-error').textContent = data.error;
+    showRows();
+    showStatus(data.status);
+    if (data.status.running) poll();
+}
+
+let timer;
+function poll() {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+        try {
+            const status = await call('/leads/status');
+            if (status.running) { showStatus(status); poll(); } else { await load(false); }
+        } catch (error) {
+            $('step').textContent = 'Lost contact with the dashboard. Trying again...';
+            poll();
+        }
+    }, 2000);
+}
+
+async function attempt(action) {
+    $('form-error').textContent = '';
+    try { await action(); } catch (error) { $('form-error').textContent = error.message; }
+}
+
+async function saveServices() {
+    await call('/leads/services', {services: $('services').value});
+    servicesSaved = $('services').value;
+}
+
+async function press(action) {
+    $('run').disabled = true;
+    await attempt(action);
+    $('run').disabled = false;
+}
+
+$('run-form').addEventListener('submit', event => {
+    event.preventDefault();
+    if (running || $('run').disabled) return;
+    press(async () => {
+        if ($('services').value !== servicesSaved) await saveServices();
+        showStatus(await call('/leads/run', {
+            searches: $('searches').value.split('\n').filter(line => line.trim()),
+            titles: Number($('titles').value), limit: Number($('limit').value)
+        }));
+        poll();
+    });
+});
+$('run').addEventListener('click', event => {
+    if (!running) return;
+    event.preventDefault();
+    press(async () => { await call('/leads/stop', {}); await load(false); });
+});
+$('filter').addEventListener('input', showRows);
+attempt(() => load(true));
+</script>
+</body>
+</html>

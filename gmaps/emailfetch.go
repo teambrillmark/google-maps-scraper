@@ -46,6 +46,13 @@ func (j *EmailExtractJob) checkEmailRedirect(req *http.Request, via []*http.Requ
 	}
 
 	if len(via) > 0 && via[len(via)-1].URL.Scheme == urlSchemeHTTPS && req.URL.Scheme != urlSchemeHTTPS {
+		// Some sites send visitors to a plain HTTP www address. Stay on HTTPS.
+		if sameContactSite(via[0].URL, req.URL) {
+			req.URL.Scheme = urlSchemeHTTPS
+
+			return nil
+		}
+
 		return errors.New("email page redirect downgrades HTTPS")
 	}
 

@@ -15,6 +15,7 @@ import (
 	"github.com/gosom/google-maps-scraper/deduper"
 	"github.com/gosom/google-maps-scraper/exiter"
 	"github.com/gosom/google-maps-scraper/gmaps"
+	"github.com/gosom/google-maps-scraper/internal/leads"
 	"github.com/gosom/google-maps-scraper/runner"
 	"github.com/gosom/google-maps-scraper/tlmt"
 	"github.com/gosom/google-maps-scraper/web"
@@ -29,6 +30,7 @@ type webrunner struct {
 	srv       *web.Server
 	svc       *web.Service
 	cfg       *runner.Config
+	leads     *leads.Manager
 	setupMate func(context.Context, io.Writer, *web.Job) (mateRunner, error)
 }
 
@@ -57,7 +59,22 @@ func New(cfg *runner.Config) (runner.Runner, error) {
 
 	svc := web.NewService(repo, cfg.DataFolder)
 
-	srv, err := web.New(svc, cfg.Addr)
+	leadsFolder := cfg.LeadsFolder
+	if leadsFolder == "" {
+		leadsFolder = filepath.Join(cfg.DataFolder, "leads")
+	}
+
+	executable, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("find scraper executable: %w", err)
+	}
+
+	manager, err := leads.New(leadsFolder, executable)
+	if err != nil {
+		return nil, err
+	}
+
+	srv, err := web.New(svc, cfg.Addr, web.WithLeads(manager))
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +83,7 @@ func New(cfg *runner.Config) (runner.Runner, error) {
 		srv:       srv,
 		svc:       svc,
 		cfg:       cfg,
+		leads:     manager,
 		setupMate: defaultSetupMate(cfg),
 	}
 
@@ -87,6 +105,10 @@ func (w *webrunner) Run(ctx context.Context) error {
 }
 
 func (w *webrunner) Close(context.Context) error {
+	if w.leads != nil {
+		w.leads.Stop()
+	}
+
 	return nil
 }
 
