@@ -1,0 +1,72 @@
+# Business types to search for. Add or remove lines freely.
+# "booking" marks businesses that usually take appointments.
+
+# Shops that often sell online: Shopify, CRO, A/B testing, email
+jewelry store
+clothing boutique
+furniture store
+home decor store
+skin care products store
+vitamin and supplement store
+pet supply store
+bicycle shop
+running shoe store
+outdoor gear store
+gift shop
+coffee roaster
+tea store
+wine store
+bakery that ships
+mattress store
+lighting store
+rug store
+baby store
+toy store
+sporting goods store
+golf shop
+surf shop
+music instrument store
+craft supply store
+bridal shop
+plant nursery
+kitchen supply store
+candle store
+art gallery
+
+# Businesses that often buy ads: landing pages, analytics, WordPress
+roofing contractor	booking
+HVAC contractor	booking
+solar energy company	booking
+kitchen remodeler	booking
+window installation service	booking
+pest control service	booking
+moving company	booking
+landscaping company	booking
+pool contractor	booking
+personal injury lawyer	booking
+family law attorney	booking
+accounting firm	booking
+insurance agency
+mortgage lender
+real estate agency
+property management company
+commercial cleaning service	booking
+sign shop
+printing company
+
+# Clinics, classes and rentals: booking tools and web apps
+cosmetic dentist	booking
+orthodontist	booking
+medical spa	booking
+dermatologist	booking
+chiropractor	booking
+physical therapy clinic	booking
+veterinarian	booking
+day spa	booking
+fitness studio	booking
+yoga studio	booking
+driving school	booking
+event venue	booking
+wedding photographer	booking
+equipment rental agency	booking
+car detailing service	booking

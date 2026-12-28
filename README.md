@@ -112,6 +112,25 @@ docker run --rm \
 
 Open **http://localhost:8080**, create a job, and download its results. Your jobs are saved in `gmapsdata`.
 
+## Fill a Google Sheet with Leads
+
+`cmd/leadsheet` picks business types and US cities by itself, searches Google Maps, checks each website for signs that it needs one of our services, and adds businesses with an email to a Google Sheet, 100 per tab. Business types are in `cmd/leadsheet/niches.txt` and the service rules are in `cmd/leadsheet/match.go`.
+
+```bash
+.\leads
+```
+
+It shows how many leads are done and pending, pauses when 100 are complete, and asks whether to continue. Press Ctrl+C to stop early; the next run completes the unfinished 100 first. Use `-leads 50` for smaller sets.
+
+Connect the sheet once. This needs Google Drive for desktop, signed in to the account that opens the sheet:
+
+1. In the sheet, open **Extensions > Apps Script** and replace the code with the contents of `webdata/leadsheet/sheet-script.txt`.
+2. Save, choose **setup** in the function list, choose **Run**, and allow the permissions.
+
+New leads go to the `Lead Inbox` folder in My Drive, and the script moves them into the sheet every 5 minutes. Use `-inbox` if My Drive is not on `G:`.
+
+Leads are saved in `webdata/leadsheet` first, so nothing is lost if Google Drive is not running. A business is skipped if its Maps ID, website, email, phone, or name and state is already saved.
+
 ## Use with an MCP Client
 
 The server runs locally over stdio. City names resolve locally and the default search covers a grid around the city center. Results stay on your machine as CSV and JSONL. The agent can show three rows, share the whole file, or reconnect to a running job.
