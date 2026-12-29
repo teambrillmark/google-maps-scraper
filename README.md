@@ -112,24 +112,32 @@ docker run --rm \
 
 Open **http://localhost:8080**, create a job, and download its results. Your jobs are saved in `gmapsdata`.
 
-## Fill a Google Sheet with Leads
+## Find Leads
 
-`cmd/leadsheet` picks business types and US cities by itself, searches Google Maps, checks each website for signs that it needs one of our services, and adds businesses with an email to a Google Sheet, 100 per tab. Business types are in `cmd/leadsheet/niches.txt` and the service rules are in `cmd/leadsheet/match.go`.
+`cmd/leadsheet` picks business types and US cities by itself, searches Google Maps, checks each website for signs that it needs one of our services, and saves businesses with an email as CSV on your computer. Business types are in `cmd/leadsheet/niches.txt` and the service rules are in `cmd/leadsheet/match.go`.
+
+You need Windows and [Go](https://go.dev/dl/). Clone the repository, then run this in its folder:
 
 ```bash
 .\leads
 ```
 
-It shows how many leads are done and pending, pauses when 100 are complete, and asks whether to continue. Press Ctrl+C to stop early; the next run completes the unfinished 100 first. Use `.\leads 50` for smaller sets, or `.\leads send` to only send waiting leads. You can also double-click `leads.cmd`, or type `/leads`, `/leads 50` or `/leads send` in Claude Code.
+In Claude Code, type `/leads`, `/leads 50` or `/leads send` instead. You can also double-click `leads.cmd`.
 
-Connect the sheet once. This needs Google Drive for desktop, signed in to the account that opens the sheet:
+It shows how many leads are done and pending, pauses when 100 are complete, and asks whether to continue. Press Ctrl+C to stop early; the next run completes the unfinished 100 first. Use `.\leads 50` for smaller sets.
 
-1. In the sheet, open **Extensions > Apps Script** and replace the code with the contents of `cmd/leadsheet/sheet.gs`.
-2. Save, choose **setup** in the function list, choose **Run**, and allow the permissions.
+Leads are saved in `webdata/leads/leads-1.csv`, `leads-2.csv` and so on, 100 per file. Git ignores `webdata`, so everyone has their own leads and they are not pushed. Close a file in Excel before a search needs to add to it. If it is open, the leads wait and are added later, or right away with `.\leads send`.
 
-New leads go to the `Lead Inbox` folder in My Drive, and the script moves them into the sheet every minute. Use `-inbox` if My Drive is not on `G:`.
+`webdata/leadsheet/state.json` holds waiting leads, used searches, a lead count, and one-way fingerprints, so a business is skipped if its Maps ID, website, email, phone, or name and state was found before on this computer. Deleting it can repeat old searches.
 
-Leads are kept only in the sheet. If Google Drive is not running, they wait in `webdata/leadsheet/state.json` and are removed from it once they are sent. That file otherwise holds only used searches, a lead count, and one-way fingerprints, so a business is skipped if its Maps ID, website, email, phone, or name and state was found before. Deleting it can repeat old searches.
+### Use a Google Sheet instead
+
+This needs Google Drive for desktop. Each person who adds leads does this once, signed in to their own account:
+
+1. In the sheet, open **Extensions > Apps Script**. If the code is not there yet, replace what is there with the contents of `cmd/leadsheet/sheet.gs` and save.
+2. Choose **setup** in the function list, choose **Run**, and allow the permissions.
+
+Then run `.\leads -inbox "G:/My Drive/Lead Inbox"`, with the drive letter of your My Drive. The script moves new leads into the sheet every minute, 100 per tab. Leads go to either the sheet or the CSV files, not both.
 
 ## Use with an MCP Client
 

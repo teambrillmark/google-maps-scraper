@@ -15,7 +15,7 @@ import (
 
 const fingerprintBytes = 12
 
-// Lead is one row of the sheet. The columns must match HEADER in sheet.gs.
+// Lead is one row of a CSV file or the sheet.
 type Lead struct {
 	Name     string  `json:"name"`
 	Email    string  `json:"email"`
@@ -47,10 +47,11 @@ func (l *Lead) row() []string {
 }
 
 // store is everything remembered between runs. Leads are only held here until
-// they are handed to the sheet. After that, just fingerprints remain, which
+// they are in a CSV file or handed to the sheet. After that, just fingerprints remain, which
 // recognize a repeated business but do not show who it is.
 type store struct {
 	path     string
+	csvDir   string
 	inbox    string
 	Keywords []string `json:"used_keywords"`
 	Sent     int      `json:"sent_leads"`

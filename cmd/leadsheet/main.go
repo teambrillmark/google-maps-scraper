@@ -1,6 +1,6 @@
 // Command leadsheet finds US businesses on Google Maps, checks their websites
-// for signs that they need one of our services, and adds those with an email to
-// a Google Sheet, 100 per tab.
+// for signs that they need one of our services, and saves those with an email in
+// CSV files on this computer, 100 per file. It can fill a Google Sheet instead.
 package main
 
 import (
@@ -21,7 +21,7 @@ import (
 
 const (
 	defaultLeads   = 100
-	defaultInbox   = "G:/My Drive/Lead Inbox"
+	defaultCSV     = "webdata/leads"
 	lockAddress    = "127.0.0.1:47615"
 	siteWorkers    = 8
 	maxEmptyInARow = 3
@@ -47,10 +47,11 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	dir := flag.String("data", "webdata/leadsheet", "folder that remembers used searches and holds leads the sheet has not received")
+	dir := flag.String("data", "webdata/leadsheet", "folder that remembers used searches and holds leads that are not saved yet")
 	size := flag.Int("leads", defaultLeads, "pause and ask whether to continue each time this many leads are complete")
-	sendOnly := flag.Bool("send-only", false, "only send waiting leads to the sheet")
-	inbox := flag.String("inbox", defaultInbox, "synced Google Drive folder that the sheet collects leads from")
+	sendOnly := flag.Bool("send-only", false, "only save waiting leads, without searching")
+	csvDir := flag.String("csv", defaultCSV, "folder for the CSV files")
+	inbox := flag.String("inbox", "", "fill a Google Sheet instead of CSV files, through this synced Google Drive folder")
 
 	flag.Parse()
 
@@ -71,7 +72,7 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	s.inbox = *inbox
+	s.csvDir, s.inbox = *csvDir, *inbox
 
 	s.upload()
 
@@ -94,10 +95,12 @@ func (s *store) rounds(ctx context.Context, size int, input *bufio.Reader) error
 		fmt.Printf("\n%d new leads, %d pending, %d in total\n", added, target-added, s.total())
 
 		if len(s.Leads) > 0 {
-			fmt.Printf("%d leads are kept here until Google Drive is available.\n", len(s.Leads))
+			fmt.Printf("%d leads could not be saved yet and are kept for the next run.\n", len(s.Leads))
 		}
 
-		if files := waiting(s.inbox); files > 0 {
+		if s.inbox == "" {
+			fmt.Println("Leads are in", s.csvDir)
+		} else if files := waiting(s.inbox); files > 0 {
 			fmt.Printf("%d files are waiting for the sheet, which collects them every minute.\n", files)
 		}
 
@@ -143,18 +146,23 @@ func confirm(ctx context.Context, input *bufio.Reader, size int) bool {
 	}
 }
 
-// upload passes new leads on to the sheet. A failure is only reported, because
-// the leads are kept and sent next time.
+// upload saves new leads as CSV, or passes them on to the sheet if an inbox is
+// set. A failure is only reported, because the leads are kept for next time.
 func (s *store) upload() {
-	added, err := s.send(s.inbox)
+	target, deliver := s.csvDir, s.writeCSV
+	if s.inbox != "" {
+		target, deliver = s.inbox, s.send
+	}
+
+	added, err := deliver(target)
 	if err != nil {
-		fmt.Println("Not sent to the sheet, will try again:", err)
+		fmt.Println("Leads not saved, will try again:", err)
 
 		return
 	}
 
 	if added > 0 {
-		fmt.Printf("  %d leads put in %s for the sheet\n", added, s.inbox)
+		fmt.Printf("  %d leads saved in %s\n", added, target)
 	}
 }
 

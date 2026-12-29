@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -124,7 +125,75 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
-const sheetColumns = 19 // HEADER in sheet.gs
+func TestHeaderMatchesRowAndSheet(t *testing.T) {
+	script, err := os.ReadFile("sheet.gs")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, text, _ := strings.Cut(string(script), "const HEADER = [")
+	text, _, _ = strings.Cut(text, "]")
+
+	names := strings.Split(text, ",")
+	for i := range names {
+		names[i] = strings.Trim(names[i], " '\r\n")
+	}
+
+	if !slices.Equal(names, header()) || len(header()) != len((&Lead{}).row()) {
+		t.Fatalf("columns differ: %v and %v", names, header())
+	}
+}
+
+func TestWriteCSVFillsFilesOf100(t *testing.T) {
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "leads")
+	leads := make([]Lead, 150)
+
+	for i := range leads {
+		leads[i] = Lead{ID: strconv.Itoa(i), Name: "Café, \"Ace\"", Phone: "+1 512-555-0100", Category: "=1+1"}
+	}
+
+	// The last batch repeats leads, as after a crash before the state was saved.
+	for _, batch := range [][]Lead{leads[:60], leads[60:], leads[140:]} {
+		s.Leads = slices.Clone(batch)
+		if saved, err := s.writeCSV(dir); err != nil || saved != len(batch) || len(s.Leads) != 0 {
+			t.Fatalf("got %d saved, %d waiting, %v", saved, len(s.Leads), err)
+		}
+	}
+
+	for number, want := range map[int]int{1: 100, 2: 50, 3: 0} {
+		if count, _, err := readCSV(csvPath(dir, number)); err != nil || count != want {
+			t.Errorf("file %d: got %d leads, %v", number, count, err)
+		}
+	}
+
+	data, _ := os.ReadFile(csvPath(dir, 1))
+	if text := string(data); !strings.HasPrefix(text, utf8BOM+"Business,") || strings.Count(text, "Business,") != 1 ||
+		!strings.Contains(text, "\"Café, \"\"Ace\"\"\",,(512) 555-0100,") || !strings.Contains(text, ",'=1+1,") {
+		t.Errorf("unexpected text: %.300s", text)
+	}
+}
+
+func TestWriteCSVKeepsLeadsOnFailure(t *testing.T) {
+	s, err := openStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	blocked := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocked, nil, filePerm); err != nil {
+		t.Fatal(err)
+	}
+
+	s.Leads = []Lead{{ID: "1"}}
+	if _, err := s.writeCSV(blocked); err == nil || len(s.Leads) != 1 {
+		t.Fatalf("got %v with %d waiting", err, len(s.Leads))
+	}
+}
 
 func TestSendPutsEachLeadInTheInboxOnce(t *testing.T) {
 	s, err := openStore(t.TempDir())
@@ -152,7 +221,7 @@ func TestSendPutsEachLeadInTheInboxOnce(t *testing.T) {
 	data, _ := os.ReadFile(files[0])
 
 	var rows [][]string
-	if err := json.Unmarshal(data, &rows); err != nil || len(files) != 1 || len(rows) != 150 || len(rows[0]) != sheetColumns {
+	if err := json.Unmarshal(data, &rows); err != nil || len(files) != 1 || len(rows) != 150 || len(rows[0]) != len(header()) {
 		t.Fatalf("got %d rows in %v, %v", len(rows), files, err)
 	}
 
