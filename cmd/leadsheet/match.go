@@ -8,18 +8,19 @@ import (
 	"time"
 )
 
-// Services we offer.
+// Services we offer, named as in our service list.
 const (
 	serviceTesting     = "A/B Test Development"
 	serviceCRO         = "Conversion Rate Optimization (CRO)"
 	serviceShopify     = "Shopify Development"
 	serviceWordPress   = "WordPress Development"
-	serviceLanding     = "Landing Page Development"
-	serviceApps        = "Custom Web Applications"
-	serviceAnalytics   = "Analytics Implementation"
-	serviceQA          = "Quality Assurance (QA)"
-	servicePerformance = "Website Performance"
-	serviceEmail       = "Email Development and Testing"
+	serviceLanding     = "Landing Page Designing"
+	serviceIntegration = "Third-party Integrations"
+	serviceAnalytics   = "Google Analytics 4 (GA4)"
+	serviceDevices     = "Cross-device Testing"
+	serviceFunctional  = "Functional Testing"
+	servicePerformance = "Website Performance Optimization"
+	serviceCRM         = "CRM Integration"
 )
 
 const (
@@ -50,15 +51,15 @@ func matchServices(s *site, booking bool, now time.Time) []offer {
 
 	add(s.Testing != "", 100, serviceTesting, "uses "+s.Testing+" for website tests")
 	add(s.Slow > 0, 90, servicePerformance, fmt.Sprintf("homepage took %.1f seconds to respond, twice", s.Slow.Seconds()))
-	add(!s.Mobile, 88, serviceQA, "homepage has no mobile viewport tag, so it may not fit phones")
-	add(!s.HTTPS, 86, serviceQA, "website opens without HTTPS")
+	add(!s.Mobile, 88, serviceDevices, "homepage has no mobile viewport tag, so it may not fit phones")
+	add(!s.HTTPS, 86, serviceFunctional, "website opens without HTTPS")
 	add(s.Store && s.Ads != "" && s.Testing == "", 84, serviceCRO, "online store with "+s.Ads+" and no A/B testing tool seen")
 	add(s.Platform == platformShopify, 75, serviceShopify, "runs on Shopify")
 	add(s.Ads != "" && !s.Store, 72, serviceLanding, "has "+s.Ads+" tags, so it may run ads")
 	add(s.Analytics == "" && s.Ads == "" && s.Platform != platformShopify, 70, serviceAnalytics, "no analytics seen in the homepage code")
 	add(s.Store && s.Ads == "" && s.Testing == "", 65, serviceCRO, "online store with no A/B testing tool seen")
-	add(s.Email != "", 60, serviceEmail, "has "+s.Email+" installed")
-	add(booking && !s.Booking, 58, serviceApps, "no online booking seen on the homepage")
+	add(s.Email != "", 60, serviceCRM, "has "+s.Email+" installed")
+	add(booking && !s.Booking, 58, serviceIntegration, "no online booking seen on the homepage")
 
 	outdated := s.Year > 0 && now.Year()-s.Year >= outdatedYears
 	add(s.Platform == platformWordPress && outdated, 78, serviceWordPress, fmt.Sprintf("WordPress site with a %d copyright date", s.Year))

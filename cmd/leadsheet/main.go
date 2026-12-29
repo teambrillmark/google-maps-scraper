@@ -47,9 +47,9 @@ func main() {
 }
 
 func run(ctx context.Context) error {
-	dir := flag.String("data", "webdata/leadsheet", "folder for saved leads and settings")
+	dir := flag.String("data", "webdata/leadsheet", "folder that remembers used searches and holds leads the sheet has not received")
 	size := flag.Int("leads", defaultLeads, "pause and ask whether to continue each time this many leads are complete")
-	sendOnly := flag.Bool("send-only", false, "only send saved leads to the sheet")
+	sendOnly := flag.Bool("send-only", false, "only send waiting leads to the sheet")
 	inbox := flag.String("inbox", defaultInbox, "synced Google Drive folder that the sheet collects leads from")
 
 	flag.Parse()
@@ -73,41 +73,36 @@ func run(ctx context.Context) error {
 
 	s.inbox = *inbox
 
-	if err := s.writeScript(); err != nil {
-		return err
-	}
-
 	s.upload()
 
 	if *sendOnly {
 		return nil
 	}
 
-	return s.rounds(ctx, *dir, *size, bufio.NewReader(os.Stdin))
+	return s.rounds(ctx, *size, bufio.NewReader(os.Stdin))
 }
 
 // rounds searches until a set of size leads is full, then asks before starting
 // the next one. A set left unfinished by an earlier run is completed first.
-func (s *store) rounds(ctx context.Context, dir string, size int, input *bufio.Reader) error {
+func (s *store) rounds(ctx context.Context, size int, input *bufio.Reader) error {
 	for {
-		target := pendingLeads(len(s.Leads), size)
-		fmt.Printf("%d leads saved so far. Finding %d more. Press Ctrl+C to stop early.\n\n", len(s.Leads), target)
+		target := pendingLeads(s.total(), size)
+		fmt.Printf("%d leads found so far. Finding %d more. Press Ctrl+C to stop early.\n\n", s.total(), target)
 
-		added, err := s.find(ctx, dir, target)
+		added, err := s.find(ctx, target)
 
-		path, csvErr := s.exportCSV()
-		if csvErr != nil {
-			fmt.Println("Note:", csvErr)
+		fmt.Printf("\n%d new leads, %d pending, %d in total\n", added, target-added, s.total())
+
+		if len(s.Leads) > 0 {
+			fmt.Printf("%d leads are kept here until Google Drive is available.\n", len(s.Leads))
 		}
 
-		fmt.Printf("\n%d new leads, %d pending, %d saved in total. Copy: %s\n", added, target-added, len(s.Leads), path)
-
 		if files := waiting(s.inbox); files > 0 {
-			fmt.Printf("%d files are waiting for the sheet, which collects them every 5 minutes.\n", files)
+			fmt.Printf("%d files are waiting for the sheet, which collects them every minute.\n", files)
 		}
 
 		if ctx.Err() != nil {
-			fmt.Println("Stopped. Everything found so far is saved.")
+			fmt.Println("Stopped. Nothing found so far is lost.")
 
 			return nil
 		}
@@ -116,7 +111,7 @@ func (s *store) rounds(ctx context.Context, dir string, size int, input *bufio.R
 			return err
 		}
 
-		fmt.Printf("\nPaused: %d leads complete.\n", len(s.Leads))
+		fmt.Printf("\nPaused: %d leads complete.\n", s.total())
 
 		if !confirm(ctx, input, size) {
 			return nil
@@ -149,7 +144,7 @@ func confirm(ctx context.Context, input *bufio.Reader, size int) bool {
 }
 
 // upload passes new leads on to the sheet. A failure is only reported, because
-// the leads stay saved and are sent next time.
+// the leads are kept and sent next time.
 func (s *store) upload() {
 	added, err := s.send(s.inbox)
 	if err != nil {
@@ -163,8 +158,8 @@ func (s *store) upload() {
 	}
 }
 
-// find searches until target new leads are saved.
-func (s *store) find(ctx context.Context, dir string, target int) (added int, err error) {
+// find searches until there are target new leads.
+func (s *store) find(ctx context.Context, target int) (added int, err error) {
 	known := s.known()
 	empty := 0
 
@@ -178,7 +173,7 @@ func (s *store) find(ctx context.Context, dir string, target int) (added int, er
 
 		fmt.Printf("Searching %s...\n", k.String())
 
-		entries, err := scrape(ctx, dir, k)
+		entries, err := scrape(ctx, k)
 		if ctx.Err() != nil {
 			return added, ctx.Err()
 		}
@@ -236,7 +231,7 @@ func qualify(ctx context.Context, entries []gmaps.Entry, k *keyword, known map[s
 
 	for i := range entries {
 		e := &entries[i]
-		if e.CompleteAddress.Country != usCountry || e.WebSite == "" || known[e.PlaceID] || known[siteDomain(e.WebSite)] {
+		if e.CompleteAddress.Country != usCountry || e.WebSite == "" || known[fingerprint(e.PlaceID)] || known[fingerprint(siteDomain(e.WebSite))] {
 			continue
 		}
 

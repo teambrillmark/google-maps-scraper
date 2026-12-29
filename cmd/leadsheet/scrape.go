@@ -32,16 +32,19 @@ const (
 )
 
 // scrape runs one search in a child process, which keeps the scraper's logs
-// out of the terminal and lets a stuck search be stopped.
-func scrape(ctx context.Context, dir string, k *keyword) ([]gmaps.Entry, error) {
+// out of the terminal and lets a stuck search be stopped. Its files are deleted
+// when the search ends.
+func scrape(ctx context.Context, k *keyword) ([]gmaps.Entry, error) {
+	dir, err := os.MkdirTemp("", "leadsheet-")
+	if err != nil {
+		return nil, fmt.Errorf("create temporary folder: %w", err)
+	}
+	defer os.RemoveAll(dir)
+
 	input, output := filepath.Join(dir, "query.txt"), filepath.Join(dir, "listings.json")
 
 	if err := os.WriteFile(input, []byte(k.String()+"\n"), filePerm); err != nil {
 		return nil, fmt.Errorf("write search: %w", err)
-	}
-
-	if err := os.Remove(output); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("clear old listings: %w", err)
 	}
 
 	self, err := os.Executable()
@@ -62,7 +65,7 @@ func scrape(ctx context.Context, dir string, k *keyword) ([]gmaps.Entry, error) 
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 
 	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("search failed, see %s: %w", logFile.Name(), err)
+		return nil, fmt.Errorf("%w: %s", err, lastLine(logFile.Name()))
 	}
 
 	data, err := os.ReadFile(output)
@@ -71,6 +74,18 @@ func scrape(ctx context.Context, dir string, k *keyword) ([]gmaps.Entry, error) 
 	}
 
 	return parseListings(data)
+}
+
+// lastLine is the end of a log, which says why a search failed.
+func lastLine(path string) string {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "no log"
+	}
+
+	data = bytes.TrimSpace(data)
+
+	return string(data[bytes.LastIndexByte(data, '\n')+1:])
 }
 
 // parseListings reads lines that hold either one listing or a list of them.

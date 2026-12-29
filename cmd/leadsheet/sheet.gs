@@ -9,7 +9,7 @@ function setup() {
   ScriptApp.getProjectTriggers()
     .filter(trigger => trigger.getHandlerFunction() === 'importLeads')
     .forEach(trigger => ScriptApp.deleteTrigger(trigger));
-  ScriptApp.newTrigger('importLeads').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('importLeads').timeBased().everyMinutes(1).create();
   importLeads();
 }
 

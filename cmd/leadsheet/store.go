@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/csv"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 )
+
+const fingerprintBytes = 12
 
 // Lead is one row of the sheet. The columns must match HEADER in sheet.gs.
 type Lead struct {
@@ -33,12 +36,6 @@ type Lead struct {
 	Map      string  `json:"map"`
 	Found    string  `json:"found"`
 	ID       string  `json:"id"`
-	Sent     bool    `json:"sent"`
-}
-
-var header = []string{
-	"Business", "Email", "Phone", "Website", "Best Service", "Other Services", "Why", "Priority", "Category",
-	"City", "State", "Address", "Rating", "Reviews", "Platform", "Keyword", "Google Maps", "Found On", "ID",
 }
 
 func (l *Lead) row() []string {
@@ -49,12 +46,16 @@ func (l *Lead) row() []string {
 	}
 }
 
-// store is everything remembered between runs.
+// store is everything remembered between runs. Leads are only held here until
+// they are handed to the sheet. After that, just fingerprints remain, which
+// recognize a repeated business but do not show who it is.
 type store struct {
 	path     string
 	inbox    string
 	Keywords []string `json:"used_keywords"`
-	Leads    []Lead   `json:"leads"`
+	Sent     int      `json:"sent_leads"`
+	Known    []string `json:"known"`
+	Leads    []Lead   `json:"leads,omitempty"`
 }
 
 func openStore(dir string) (*store, error) {
@@ -99,9 +100,28 @@ func (s *store) save() error {
 	return nil
 }
 
-// known holds the keys of all saved leads.
+// total counts all leads found so far, in the sheet or on their way to it.
+func (s *store) total() int {
+	return s.Sent + len(s.Leads)
+}
+
+// forget drops the waiting leads and keeps only their fingerprints.
+func (s *store) forget() {
+	for i := range s.Leads {
+		s.Known = append(s.Known, s.Leads[i].keys()...)
+	}
+
+	s.Sent += len(s.Leads)
+	s.Leads = nil
+}
+
+// known holds the fingerprints of all leads found so far.
 func (s *store) known() map[string]bool {
-	known := make(map[string]bool, len(s.Leads))
+	known := make(map[string]bool, len(s.Known))
+	for _, key := range s.Known {
+		known[key] = true
+	}
+
 	for i := range s.Leads {
 		remember(known, &s.Leads[i])
 	}
@@ -119,8 +139,15 @@ func isKnown(known map[string]bool, l *Lead) bool {
 	return slices.ContainsFunc(l.keys(), func(key string) bool { return known[key] })
 }
 
-// keys lists everything that identifies a business. Two leads that share any of
-// them count as the same one.
+// fingerprint is a one-way code for something that identifies a business.
+func fingerprint(value string) string {
+	sum := sha256.Sum256([]byte(value))
+
+	return hex.EncodeToString(sum[:fingerprintBytes])
+}
+
+// keys lists the fingerprints of everything that identifies a business. Two
+// leads that share any of them count as the same one.
 func (l *Lead) keys() []string {
 	keys := append(strings.Split(l.Email, ", "), l.ID, siteDomain(l.Website),
 		strings.ToLower(strings.Join(strings.Fields(l.Name), " ")+"|"+l.State))
@@ -129,58 +156,9 @@ func (l *Lead) keys() []string {
 		keys = append(keys, l.Phone)
 	}
 
+	for i := range keys {
+		keys[i] = fingerprint(keys[i])
+	}
+
 	return keys
-}
-
-func (s *store) unsent() []int {
-	var indexes []int
-
-	for i := range s.Leads {
-		if !s.Leads[i].Sent {
-			indexes = append(indexes, i)
-		}
-	}
-
-	return indexes
-}
-
-// exportCSV writes a copy of all leads that opens in Excel.
-func (s *store) exportCSV() (string, error) {
-	path := filepath.Join(filepath.Dir(s.path), "leads.csv")
-
-	file, err := os.Create(path)
-	if err != nil {
-		return "", fmt.Errorf("write leads.csv (close it if it is open in Excel): %w", err)
-	}
-	defer file.Close()
-
-	records := [][]string{header}
-
-	for i := range s.Leads {
-		row := s.Leads[i].row()
-		for j := range row {
-			row[j] = safeCell(row[j])
-		}
-
-		records = append(records, row)
-	}
-
-	if _, err := file.WriteString("\ufeff"); err != nil {
-		return "", fmt.Errorf("write leads.csv: %w", err)
-	}
-
-	if err := csv.NewWriter(file).WriteAll(records); err != nil {
-		return "", fmt.Errorf("write leads.csv: %w", err)
-	}
-
-	return path, nil
-}
-
-// safeCell stops spreadsheets from running listing text as a formula.
-func safeCell(value string) string {
-	if value != "" && strings.ContainsRune("=+-@", rune(value[0])) {
-		return "'" + value
-	}
-
-	return value
 }

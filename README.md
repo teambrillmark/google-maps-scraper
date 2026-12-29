@@ -120,16 +120,16 @@ Open **http://localhost:8080**, create a job, and download its results. Your job
 .\leads
 ```
 
-It shows how many leads are done and pending, pauses when 100 are complete, and asks whether to continue. Press Ctrl+C to stop early; the next run completes the unfinished 100 first. Use `-leads 50` for smaller sets.
+It shows how many leads are done and pending, pauses when 100 are complete, and asks whether to continue. Press Ctrl+C to stop early; the next run completes the unfinished 100 first. Use `.\leads 50` for smaller sets, or `.\leads send` to only send waiting leads. You can also double-click `leads.cmd`, or type `/leads`, `/leads 50` or `/leads send` in Claude Code.
 
 Connect the sheet once. This needs Google Drive for desktop, signed in to the account that opens the sheet:
 
-1. In the sheet, open **Extensions > Apps Script** and replace the code with the contents of `webdata/leadsheet/sheet-script.txt`.
+1. In the sheet, open **Extensions > Apps Script** and replace the code with the contents of `cmd/leadsheet/sheet.gs`.
 2. Save, choose **setup** in the function list, choose **Run**, and allow the permissions.
 
-New leads go to the `Lead Inbox` folder in My Drive, and the script moves them into the sheet every 5 minutes. Use `-inbox` if My Drive is not on `G:`.
+New leads go to the `Lead Inbox` folder in My Drive, and the script moves them into the sheet every minute. Use `-inbox` if My Drive is not on `G:`.
 
-Leads are saved in `webdata/leadsheet` first, so nothing is lost if Google Drive is not running. A business is skipped if its Maps ID, website, email, phone, or name and state is already saved.
+Leads are kept only in the sheet. If Google Drive is not running, they wait in `webdata/leadsheet/state.json` and are removed from it once they are sent. That file otherwise holds only used searches, a lead count, and one-way fingerprints, so a business is skipped if its Maps ID, website, email, phone, or name and state was found before. Deleting it can repeat old searches.
 
 ## Use with an MCP Client
 

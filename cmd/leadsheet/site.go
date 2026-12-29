@@ -56,6 +56,8 @@ var (
 	testingMarks = []marker{
 		{"Optimizely", "cdn.optimizely.com"}, {"VWO", "visualwebsiteoptimizer.com"},
 		{"Convert", "convertexperiments.com"}, {"AB Tasty", "abtasty.com"},
+		{"Adobe Target", "tt.omtrdc.net"}, {"GrowthBook", "growthbook.io"},
+		{"Statsig", "statsigapi.net"}, {"Statsig", "@statsig/"}, {"LaunchDarkly", "launchdarkly.com"},
 		{"Dynamic Yield", "dynamicyield.com"}, {"Kameleoon", "kameleoon."}, {"Intelligems", "intelligems.io"},
 	}
 	adMarks = []marker{

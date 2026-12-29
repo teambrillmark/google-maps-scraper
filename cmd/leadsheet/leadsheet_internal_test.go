@@ -66,9 +66,9 @@ func TestMatchServices(t *testing.T) {
 		{"tests already", view + `<script src="https://cdn.optimizely.com/js/1.js">/cdn/shop/`, false, serviceTesting, "High", "Optimizely"},
 		{"store with ads", view + `/cdn/shop/ fbevents.js`, false, serviceCRO, "High", "Meta Pixel"},
 		{"plain shopify", view + `/cdn/shop/ gtag(`, false, serviceShopify, "Medium", "Shopify"},
-		{"no phone layout", `gtag(`, false, serviceQA, "High", "viewport"},
+		{"no phone layout", `gtag(`, false, serviceDevices, "High", "viewport"},
 		{"old wordpress", view + `/wp-content/ gtag( &copy; 2015 - 2020 Ace`, false, serviceWordPress, "Medium", "2020"},
-		{"no booking", view + `gtag(`, true, serviceApps, "Medium", "booking"},
+		{"no booking", view + `gtag(`, true, serviceIntegration, "Medium", "booking"},
 		{"has booking", view + `gtag( Book Now`, true, "", "", ""},
 	}
 
@@ -124,6 +124,8 @@ func TestConfirm(t *testing.T) {
 	}
 }
 
+const sheetColumns = 19 // HEADER in sheet.gs
+
 func TestSendPutsEachLeadInTheInboxOnce(t *testing.T) {
 	s, err := openStore(t.TempDir())
 	if err != nil {
@@ -131,9 +133,11 @@ func TestSendPutsEachLeadInTheInboxOnce(t *testing.T) {
 	}
 
 	s.Leads = make([]Lead, 150)
+	s.Leads[0] = Lead{ID: "place-1", Name: "Ace", Email: "a@ace.com", Phone: "+1512"}
+	saved := s.Leads[0]
 
-	if _, err := s.send(filepath.Join(t.TempDir(), "missing", "inbox")); err == nil || len(s.unsent()) != 150 {
-		t.Fatalf("without Drive: got %v with %d unsent", err, len(s.unsent()))
+	if _, err := s.send(filepath.Join(t.TempDir(), "missing", "inbox")); err == nil || len(s.Leads) != 150 {
+		t.Fatalf("without Drive: got %v with %d waiting", err, len(s.Leads))
 	}
 
 	inbox := filepath.Join(t.TempDir(), "inbox")
@@ -148,12 +152,19 @@ func TestSendPutsEachLeadInTheInboxOnce(t *testing.T) {
 	data, _ := os.ReadFile(files[0])
 
 	var rows [][]string
-	if err := json.Unmarshal(data, &rows); err != nil || len(files) != 1 || len(rows) != 150 || len(rows[0]) != len(header) {
+	if err := json.Unmarshal(data, &rows); err != nil || len(files) != 1 || len(rows) != 150 || len(rows[0]) != sheetColumns {
 		t.Fatalf("got %d rows in %v, %v", len(rows), files, err)
 	}
 
 	again, err := openStore(filepath.Dir(s.path))
-	if err != nil || len(again.unsent()) != 0 || len(again.Leads) != 150 {
+	if err != nil || len(again.Leads) != 0 || again.total() != 150 || !isKnown(again.known(), &saved) {
 		t.Fatalf("reopened store: %v", err)
+	}
+
+	kept, _ := os.ReadFile(s.path)
+	for _, detail := range []string{"place-1", "Ace", "a@ace.com", "+1512"} {
+		if strings.Contains(string(kept), detail) {
+			t.Errorf("%q is still stored after sending", detail)
+		}
 	}
 }

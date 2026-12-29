@@ -1,7 +1,6 @@
 package main
 
 import (
-	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -9,26 +8,13 @@ import (
 	"time"
 )
 
-//go:embed sheet.gs
-var sheetScript string
-
 const inboxFiles = "leads-*.json"
 
-// writeScript saves the Apps Script to paste into the sheet.
-func (s *store) writeScript() error {
-	path := filepath.Join(filepath.Dir(s.path), "sheet-script.txt")
-	if err := os.WriteFile(path, []byte(sheetScript), filePerm); err != nil {
-		return fmt.Errorf("write sheet script: %w", err)
-	}
-
-	return nil
-}
-
-// send puts unsent leads in the inbox, a folder that Google Drive syncs. The
-// sheet's script collects them from there and removes the file.
+// send moves the waiting leads to the inbox, a folder that Google Drive syncs.
+// The sheet's script collects them from there and removes the file.
 func (s *store) send(inbox string) (int, error) {
-	unsent := s.unsent()
-	if len(unsent) == 0 {
+	count := len(s.Leads)
+	if count == 0 {
 		return 0, nil
 	}
 
@@ -41,9 +27,9 @@ func (s *store) send(inbox string) (int, error) {
 		return 0, fmt.Errorf("create inbox: %w", err)
 	}
 
-	rows := make([][]string, len(unsent))
-	for i, index := range unsent {
-		rows[i] = s.Leads[index].row()
+	rows := make([][]string, count)
+	for i := range s.Leads {
+		rows[i] = s.Leads[i].row()
 	}
 
 	data, err := json.Marshal(rows)
@@ -60,11 +46,9 @@ func (s *store) send(inbox string) (int, error) {
 		return 0, fmt.Errorf("write to inbox: %w", err)
 	}
 
-	for _, index := range unsent {
-		s.Leads[index].Sent = true
-	}
+	s.forget()
 
-	return len(unsent), s.save()
+	return count, s.save()
 }
 
 // waiting counts inbox files that the sheet has not collected yet.
